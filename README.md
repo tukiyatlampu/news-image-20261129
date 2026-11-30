@@ -57,7 +57,7 @@ MAKEFUN_OUTPUT_DIR=/output python3 main.py
 |---|---|
 | `draw.py` | Build-time poster generator (Pillow). All 37 stories live here as data. |
 | `main.py` | Grader entrypoint, stdlib-only copier. |
-| `entry.png` | The poster: 1024×1024, 269,506 bytes, sha256 `f0a18c9f9c858ad01e1f44a8fc736fd5f72ca9210fc5054939c8df97de1c9434`. |
+| `entry.png` | The poster: 1024×1024, 268,859 bytes, sha256 `53e1047b37a85dea523f930cbbd1abde2d9c998622405043cdb850e12a915986`. |
 | `fonts/` | Bundled fonts (DejaVu Serif Bold, Liberation Sans). The loader also falls back to system fonts, then to Pillow's default — it never raises. |
 | `TEST_RESULTS.md` | QA evidence: clean-room runs, grader simulation, visual checks. |
 | `LICENSE` | MIT. |
