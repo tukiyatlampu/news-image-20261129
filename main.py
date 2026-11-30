@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
-"""news-image-20261129: grader entrypoint — ship the committed poster.
+"""Entrypoint for the make.fun grader (stdlib only).
 
-The poster itself is drawn at build time by draw.py (stdlib + Pillow) and
-committed to this repository as entry.png, sitting beside this file. The
-server grader runs this entrypoint in the pinned official python image,
-which ships no third-party packages at all — no Pillow — so the graded
-path must be standard library only. The competition rules bless exactly
-this shape: "the simplest entry is a repository holding the image and a
-one-line program that copies it there; a program may also draw it."
+Copies the committed entry.png to $MAKEFUN_OUTPUT_DIR/entry.png
+(default /output). No third-party imports: only os, shutil, sys.
 
-Behaviour: copy the committed entry.png to $MAKEFUN_OUTPUT_DIR/entry.png
-(default /output/entry.png), atomically (temp file in the same directory,
-then os.replace), after checking the source exists and really is a PNG.
-Fully deterministic: the output bytes are the committed bytes, so the
-grader's two runs write identical output.
+Checks performed before the copy:
+  * the source file exists next to this script;
+  * its first 8 bytes are the PNG signature;
+  * its size is at most 1 MiB (1_048_576 bytes).
+
+The copy itself is atomic: the bytes go to a temporary file in the
+destination directory first, then os.replace() moves it into place, so
+the grader never sees a half-written entry.png.
 """
 
 import os
@@ -21,11 +19,11 @@ import shutil
 import sys
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-MAX_BYTES = 1048576  # the competition caps the image at 1 MiB
+MAX_BYTES = 1_048_576
 
 
 def fail(message):
-    print(f"error: {message}", file=sys.stderr)
+    print(f"main.py: error: {message}", file=sys.stderr)
     return 1
 
 
@@ -36,33 +34,33 @@ def main():
     dst = os.path.join(out_dir, "entry.png")
 
     if not os.path.isfile(src):
-        return fail(f"committed poster not found: {src}")
-    if os.path.exists(out_dir) and not os.path.isdir(out_dir):
-        return fail(f"output path is not a directory: {out_dir}")
-    with open(src, "rb") as fh:
-        head = fh.read(len(PNG_SIGNATURE))
+        return fail(f"source not found: {src}")
+    size = os.path.getsize(src)
+    if size > MAX_BYTES:
+        return fail(f"entry.png is {size} bytes, over the 1 MiB cap")
+    with open(src, "rb") as handle:
+        head = handle.read(len(PNG_SIGNATURE))
     if head != PNG_SIGNATURE:
-        return fail(f"source is not a PNG (bad signature): {src}")
-    src_size = os.path.getsize(src)
-    if src_size > MAX_BYTES:
-        return fail(
-            f"source exceeds the 1 MiB competition cap: {src_size} bytes"
-        )
+        return fail("entry.png does not start with the PNG signature")
 
-    os.makedirs(out_dir, exist_ok=True)
-    tmp = os.path.join(out_dir, ".entry.png.tmp")
-    shutil.copyfile(src, tmp)
-    if os.path.getsize(tmp) != src_size:
-        os.unlink(tmp)
-        return fail(f"copy size mismatch: {tmp} != {src_size} bytes")
-    with open(tmp, "rb") as fh:
-        copied_head = fh.read(len(PNG_SIGNATURE))
-    if copied_head != PNG_SIGNATURE:
-        os.unlink(tmp)
-        return fail(f"copied file lost its PNG signature: {tmp}")
+    try:
+        os.makedirs(out_dir, exist_ok=True)
+    except OSError as exc:
+        return fail(f"cannot create output directory {out_dir}: {exc}")
+    if not os.access(out_dir, os.W_OK):
+        return fail(f"output directory is not writable: {out_dir}")
+
+    tmp = dst + ".tmp"
+    with open(src, "rb") as src_handle, open(tmp, "wb") as tmp_handle:
+        shutil.copyfileobj(src_handle, tmp_handle)
     os.replace(tmp, dst)
-
-    print(f"wrote {dst} {src_size} bytes")
+    copied = os.path.getsize(dst)
+    if copied != size:
+        return fail(f"copy size mismatch: {copied} != {size}")
+    with open(dst, "rb") as handle:
+        if handle.read(len(PNG_SIGNATURE)) != PNG_SIGNATURE:
+            return fail("copied file lost its PNG signature")
+    print(f"main.py: copied {src} ({size} bytes) -> {dst} (verified)")
     return 0
 
 
